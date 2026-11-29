@@ -1,0 +1,30 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: plugin-barman-cloud
+  namespace: flux-system
+spec:
+  interval: 10m
+  releaseName: plugin-barman-cloud
+  targetNamespace: cnpg-system
+  storageNamespace: cnpg-system
+  serviceAccountName: helm-infrastructure
+  dependsOn:
+    - name: cnpg
+  install:
+    remediation:
+      retries: 3
+    timeout: 30m
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+    timeout: 30m
+  chart:
+    spec:
+      chart: plugin-barman-cloud
+      version: "0.9.x"
+      reconcileStrategy: ChartVersion
+      sourceRef:
+        kind: HelmRepository
+        name: cnpg

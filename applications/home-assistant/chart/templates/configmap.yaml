@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "chart.name" . }}-config
+  labels:
+    {{- include "chart.labels" . | nindent 4 }}
+data:
+  configuration.yaml: |
+    {{- if .Values.configuration.default_config }}
+    default_config:
+    {{- end }}
+    {{- with .Values.configuration.homeassistant }}
+    homeassistant:
+      external_url: {{ .external_url | quote }}
+      internal_url: {{ .internal_url | quote }}
+      unit_system: {{ .unit_system }}
+      currency: {{ .currency }}
+      country: {{ .country }}
+      language: {{ .language }}
+    {{- end }}

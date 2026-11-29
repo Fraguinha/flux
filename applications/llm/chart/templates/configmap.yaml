@@ -1,0 +1,289 @@
+{{- $template := "{{ .Prompt }}" }}
+{{- $directives := list (printf "TEMPLATE %s" $template) (printf "RENDERER %s" .Values.model.renderer) (printf "PARSER %s" .Values.model.parser) }}
+{{- range $name, $value := .Values.model.parameters }}
+{{- $directives = append $directives (printf "PARAMETER %s %v" $name $value) }}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-ollama-bootstrap
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: llm
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+data:
+  download.py: |
+    import hashlib
+    import os
+    import sys
+    import time
+    import urllib.error
+    import urllib.request
+
+    CHUNK = 1 << 20
+    RETRIES = 10
+    RETRY_DELAY = 5
+    TIMEOUT = 300
+
+
+    def require(name):
+        value = os.environ.get(name, "")
+        if not value:
+            print(f"{sys.argv[0]}: {name}: parameter not set or null", file=sys.stderr)
+            sys.exit(2)
+        return value
+
+
+    def remove(path):
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+
+
+    def sha256_matches(path, expected):
+        digest = hashlib.sha256()
+        try:
+            with open(path, "rb") as f:
+                while chunk := f.read(CHUNK):
+                    digest.update(chunk)
+        except OSError:
+            return False
+        return digest.hexdigest() == expected.lower()
+
+
+    def fetch(url, path):
+        offset = os.path.getsize(path) if os.path.isfile(path) else 0
+        headers = {"Range": f"bytes={offset}-"} if offset else {}
+        try:
+            response = urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=TIMEOUT)
+        except urllib.error.HTTPError as e:
+            e.close()
+            if e.code == 416 and offset:
+                return
+            raise
+        with response:
+            if response.status == 206 and offset:
+                content_range = response.headers.get("Content-Range", "")
+                if not content_range.startswith(f"bytes {offset}-"):
+                    raise ValueError(f"unexpected Content-Range {content_range!r} for resume offset {offset}")
+                mode = "ab"
+            elif response.status == 200:
+                mode = "wb"
+            else:
+                raise ValueError(f"unexpected HTTP status {response.status}")
+            with open(path, mode) as f:
+                while chunk := response.read(CHUNK):
+                    f.write(chunk)
+            if response.length:
+                raise ValueError(f"transfer closed with {response.length} bytes remaining to read")
+
+
+    def download(url, path):
+        for retries_left in range(RETRIES, -1, -1):
+            try:
+                fetch(url, path)
+                return True
+            except Exception as e:
+                error = f"{type(e).__name__}: {e}"
+                if not retries_left:
+                    print(f"download of {url} failed: {error}", file=sys.stderr)
+                    return False
+                print(f"Warning: {error}. Will retry in {RETRY_DELAY} seconds. {retries_left} retries left.", file=sys.stderr)
+                time.sleep(RETRY_DELAY)
+
+
+    def main():
+        url = require("MODEL_URL")
+        sha256 = require("MODEL_SHA256")
+        blob = f"/root/.ollama/models/blobs/sha256-{sha256}"
+        directory = "/root/.ollama/import"
+        file = f"{directory}/{sha256}.gguf"
+        partial = f"{file}.partial"
+        if os.path.exists(blob):
+            print(f"model blob {sha256} already present", flush=True)
+            return 0
+        os.makedirs(directory, exist_ok=True)
+        if os.path.isfile(file) and sha256_matches(file, sha256):
+            print(f"model file {sha256} already downloaded", flush=True)
+            return 0
+        remove(file)
+        if not download(url, partial):
+            return 1
+        if not sha256_matches(partial, sha256):
+            remove(partial)
+            print(f"downloaded model does not match sha256 {sha256}", file=sys.stderr)
+            return 1
+        os.replace(partial, file)
+        print(f"model file {sha256} downloaded and verified", flush=True)
+        return 0
+
+
+    sys.exit(main())
+  bootstrap.py: |
+    import http.client
+    import json
+    import os
+    import re
+    import signal
+    import sys
+    import time
+
+    ALIAS = {{ printf "%s:latest" .Values.model.alias | toJson }}
+    SHA256 = {{ .Values.model.sha256 | toJson }}
+    TEMPLATE = {{ $template | toJson }}
+    RENDERER = {{ .Values.model.renderer | toJson }}
+    PARSER = {{ .Values.model.parser | toJson }}
+    PARAMETERS = json.loads({{ .Values.model.parameters | toJson | toJson }})
+    DIRECTIVES = {{ $directives | toJson }}
+    DIGEST = f"sha256:{SHA256}"
+    IMPORT = f"/root/.ollama/import/{SHA256}.gguf"
+    READY = "/tmp/llm-ready"
+    WARM = "/tmp/llm-warm"
+    CHUNK = 1 << 20
+    WATCH_INTERVAL = 30
+    UNAVAILABLE = (OSError, http.client.HTTPException)
+
+
+    def terminate(signum, frame):
+        sys.exit(128 + signum)
+
+
+    def remove(path):
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+
+
+    def request(method, path, body=None, headers=None):
+        connection = http.client.HTTPConnection("127.0.0.1", 11434, blocksize=CHUNK)
+        try:
+            connection.request(method, path, body, headers or {})
+            response = connection.getresponse()
+            return response.status, response.read()
+        finally:
+            connection.close()
+
+
+    def post(path, payload):
+        body = json.dumps(payload, separators=(",", ":")).encode()
+        return request("POST", path, body, {"Content-Type": "application/json"})
+
+
+    def wait_for_server():
+        while True:
+            try:
+                if request("GET", "/api/version")[0] == 200:
+                    return
+            except UNAVAILABLE:
+                pass
+            time.sleep(1)
+
+
+    def pinned(blob):
+        status, body = post("/api/show", {"model": ALIAS})
+        if status != 200:
+            return False
+        lines = json.loads(body).get("modelfile", "").split("\n")
+        return [line for line in lines if line.startswith("FROM ")] == [f"FROM {blob}"] and all(line in lines for line in DIRECTIVES)
+
+
+    def upload():
+        if request("HEAD", f"/api/blobs/{DIGEST}")[0] == 200:
+            return
+        if not os.path.isfile(IMPORT):
+            sys.exit(f"model file {SHA256} is missing")
+        with open(IMPORT, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            status, body = request("POST", f"/api/blobs/{DIGEST}", f, {"Content-Length": str(size)})
+        if status not in (200, 201):
+            sys.exit(f"upload of model file {SHA256} failed: HTTP {status} {body.decode(errors='replace')}")
+
+
+    def create():
+        status, body = post("/api/create", {
+            "model": ALIAS,
+            "files": {f"{SHA256}.gguf": DIGEST},
+            "template": TEMPLATE,
+            "renderer": RENDERER,
+            "parser": PARSER,
+            "parameters": PARAMETERS,
+            "stream": False,
+        })
+        if status != 200:
+            sys.exit(f"create of {ALIAS} failed: HTTP {status} {body.decode(errors='replace')}")
+
+
+    def field(model, name):
+        value = model.get(name, "")
+        return value if isinstance(value, str) else json.dumps(value)
+
+
+    def loaded():
+        body = request("GET", "/api/ps")[1]
+        try:
+            models = json.loads(body).get("models") or []
+        except ValueError:
+            models = []
+        for model in models:
+            if model.get("name") == ALIAS:
+                return field(model, "size"), field(model, "size_vram")
+        return "", ""
+
+
+    def offloaded(size_vram):
+        return re.fullmatch("[0-9]+", size_vram) is not None and size_vram != "0"
+
+
+    def bootstrap(blob):
+        wait_for_server()
+        if not pinned(blob):
+            upload()
+            create()
+            if not pinned(blob):
+                sys.exit(f"{ALIAS} does not resolve to model {SHA256} with the configured settings")
+        remove(IMPORT)
+        print(f"{ALIAS} pinned to model {SHA256}", flush=True)
+        warm = post("/api/generate", {"model": ALIAS, "keep_alive": -1, "stream": False})[1]
+        with open(WARM, "wb") as f:
+            f.write(warm)
+        if b'"done":true' not in warm:
+            sys.stderr.buffer.write(warm)
+            sys.stderr.flush()
+            sys.exit(1)
+        size, size_vram = loaded()
+        print(f"{ALIAS} loaded: size={size or 'missing'} size_vram={size_vram or 'missing'}", flush=True)
+        if not offloaded(size_vram):
+            sys.exit(f"{ALIAS} loaded without GPU offload")
+        open(READY, "w").close()
+
+
+    def still_offloaded():
+        try:
+            return offloaded(loaded()[1])
+        except UNAVAILABLE:
+            return False
+
+
+    def main():
+        signal.signal(signal.SIGTERM, terminate)
+        signal.signal(signal.SIGINT, terminate)
+        models = os.environ.get("OLLAMA_MODELS", "")
+        if not models:
+            sys.exit("OLLAMA_MODELS must be set")
+        blob = f"{models}/blobs/sha256-{SHA256}"
+        while True:
+            bootstrap(blob)
+            while True:
+                time.sleep(WATCH_INTERVAL)
+                if not still_offloaded():
+                    break
+            remove(READY)
+            print(f"{ALIAS} is no longer loaded with GPU offload, bootstrapping again", file=sys.stderr, flush=True)
+
+
+    main()

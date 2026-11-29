@@ -1,0 +1,12 @@
+apiVersion: longhorn.io/v1beta2
+kind: RecurringJob
+metadata:
+  name: backup
+  namespace: longhorn-system
+spec:
+  cron: "0 1 * * *"
+  task: backup
+  groups:
+    - default
+  concurrency: 1
+  retain: 7

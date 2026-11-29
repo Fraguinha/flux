@@ -1,0 +1,66 @@
+image:
+  repository: ghcr.io/home-assistant/home-assistant
+  tag: stable
+  pullPolicy: IfNotPresent
+
+timezone: Europe/Lisbon
+
+hostNetwork: true
+
+nodeSelector:
+  kubernetes.io/hostname: fraguinha
+
+hacs:
+  enabled: true
+
+bluetooth:
+  enabled: true
+
+dyson:
+  enabled: true
+
+roomba:
+  enabled: true
+
+matter:
+  enabled: true
+  image:
+    repository: ghcr.io/matter-js/python-matter-server
+    tag: stable
+  persistence:
+    size: 100Mi
+
+persistence:
+  size: 2Gi
+  storageClassName: longhorn
+
+service:
+  type: NodePort
+  port: 8123
+  nodePort: 30123
+
+ingress:
+  className: tailscale
+  host: home-assistant.tail9a2f1c.ts.net
+  annotations:
+    tailscale.com/funnel: "false"
+    tailscale.com/proxy-class: home-assistant-proxy
+
+proxyClass:
+  name: home-assistant-proxy
+  nodeSelector:
+    kubernetes.io/hostname: fraguinha
+
+network:
+  adapters:
+    - wlan0
+
+configuration:
+  default_config: true
+  homeassistant:
+    external_url: https://home-assistant.tail9a2f1c.ts.net
+    internal_url: http://home-assistant.home-assistant.svc.cluster.local:8123
+    unit_system: metric
+    currency: EUR
+    country: PT
+    language: en

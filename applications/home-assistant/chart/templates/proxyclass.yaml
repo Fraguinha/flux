@@ -1,0 +1,16 @@
+apiVersion: tailscale.com/v1alpha1
+kind: ProxyClass
+metadata:
+  name: {{ .Values.proxyClass.name }}
+spec:
+  statefulSet:
+    pod:
+      {{- with .Values.proxyClass.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      tailscaleContainer:
+        securityContext:
+          capabilities:
+            add:
+              - NET_ADMIN
