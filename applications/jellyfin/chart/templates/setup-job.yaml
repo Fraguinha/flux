@@ -1,0 +1,46 @@
+{{- $checksum := print (include (print $.Template.BasePath "/configmap.yaml") .) (toJson .Values) | sha256sum | trunc 10 }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "chart.name" . }}-setup-{{ $checksum }}
+  labels:
+    {{- include "chart.labels" (dict "root" . "name" "setup") | nindent 4 }}
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        {{- include "chart.labels" (dict "root" . "name" "setup") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      restartPolicy: Never
+      nodeSelector:
+        {{- toYaml .Values.mediaNodeSelector | nindent 8 }}
+      securityContext:
+        {{- include "chart.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: setup
+          image: {{ include "chart.image" .Values.jobs.image }}
+          command:
+            - python3
+            - /scripts/setup.py
+          env:
+            {{- include "chart.env" . | nindent 12 }}
+          securityContext:
+            {{- include "chart.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.jobs.resources | nindent 12 }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: media
+              mountPath: /data
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ include "chart.name" . }}-scripts
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-data

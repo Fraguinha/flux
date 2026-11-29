@@ -1,0 +1,23 @@
+- op: add
+  path: /spec/postRenderers
+  value:
+    - kustomize:
+        patches:
+          - target:
+              kind: AutoscalingRunnerSet
+            patch: |-
+              - op: test
+                path: /spec/template/spec/initContainers/1/name
+                value: dind
+              - op: replace
+                path: /spec/template/spec/initContainers/1/args
+                value:
+                  - sh
+                  - -c
+                  - >-
+                    mtu=$(cat /sys/class/net/eth0/mtu) &&
+                    exec dockerd-entrypoint.sh dockerd
+                    --host=unix:///var/run/docker.sock
+                    --group=$DOCKER_GROUP_GID
+                    --mtu=$mtu
+                    --default-network-opt=bridge=com.docker.network.driver.mtu=$mtu

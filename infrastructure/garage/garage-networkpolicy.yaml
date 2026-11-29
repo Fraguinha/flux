@@ -1,0 +1,38 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: garage-access
+  namespace: garage
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: garage
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  - cnpg-system
+                  - longhorn-system
+                  - a50passos
+                  - bestcarprice
+                  - livinvicta
+                  - shell
+      ports:
+        - port: 3900
+          protocol: TCP
+        - port: 3902
+          protocol: TCP
+    - from:
+        - podSelector: {}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: shell
+      ports:
+        - port: 3903
+          protocol: TCP

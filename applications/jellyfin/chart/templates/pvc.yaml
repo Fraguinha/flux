@@ -1,0 +1,9 @@
+{{ include "chart.pvc" (dict "root" . "name" "jellyfin" "claim" "jellyfin-config" "size" .Values.jellyfin.persistence.size "storageClassName" .Values.persistence.storageClassName) }}
+---
+{{ include "chart.pvc" (dict "root" . "name" "seerr" "claim" "seerr-config" "size" .Values.seerr.persistence.size "storageClassName" .Values.persistence.storageClassName) }}
+---
+{{ include "chart.pvc" (dict "root" . "name" "media" "claim" "media-data" "size" .Values.persistence.media.size "storageClassName" .Values.persistence.media.storageClassName) }}
+{{- range $name, $app := .Values.arr }}
+---
+{{ include "chart.pvc" (dict "root" $ "name" $name "claim" (printf "%s-config" $name) "size" $app.persistence.size "storageClassName" $.Values.persistence.storageClassName) }}
+{{- end }}

@@ -1,0 +1,21 @@
+apiVersion: longhorn.io/v1beta2
+kind: Node
+metadata:
+  name: steammachine
+  namespace: longhorn-system
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+    kustomize.toolkit.fluxcd.io/ssa: Merge
+spec:
+  name: steammachine
+  allowScheduling: true
+  tags:
+    - jellyfin-media
+  disks:
+    default-disk-bd6e0aa13f7a16b4:
+      allowScheduling: true
+      diskType: filesystem
+      path: /var/lib/longhorn/
+      storageReserved: 1755504504832
+      tags:
+        - jellyfin-media

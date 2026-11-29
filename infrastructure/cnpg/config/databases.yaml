@@ -1,0 +1,32 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: livinvicta
+  namespace: cnpg-system
+spec:
+  name: livinvicta
+  owner: livinvicta
+  cluster:
+    name: postgres
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: a50passos
+  namespace: cnpg-system
+spec:
+  name: a50passos
+  owner: a50passos
+  cluster:
+    name: postgres
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: bestcarprice
+  namespace: cnpg-system
+spec:
+  name: bestcarprice
+  owner: bestcarprice
+  cluster:
+    name: postgres

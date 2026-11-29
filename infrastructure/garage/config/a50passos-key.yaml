@@ -1,0 +1,63 @@
+apiVersion: onepassword.com/v1
+kind: OnePasswordItem
+metadata:
+  name: a50passos-s3
+  namespace: garage
+spec:
+  itemPath: "vaults/Cluster/items/a50passos-s3"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: a50passos-key
+  namespace: garage
+  annotations:
+    kustomize.toolkit.fluxcd.io/force: enabled
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: import-key
+          image: alpine/k8s:1.37.1
+          command:
+            - python3
+            - /scripts/import-key.py
+          env:
+            - name: KEY_NAME
+              value: a50passos-key
+            - name: GARAGE_ADMIN_ENDPOINT
+              value: http://garage-admin.garage.svc.cluster.local:3903
+            - name: GARAGE_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: garage-key-importer
+                  key: GARAGE_ADMIN_TOKEN
+            - name: S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: a50passos-s3
+                  key: S3_ACCESS_KEY
+            - name: S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: a50passos-s3
+                  key: S3_SECRET_KEY
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: import-key-scripts

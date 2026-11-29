@@ -1,0 +1,159 @@
+{{- range $name, $app := .Values.arr }}
+{{- $labels := dict "root" $ "name" $name }}
+{{- $image := include "chart.image" $app.image }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "chart.labels" $labels | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "chart.labels" $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "chart.labels" $labels | nindent 8 }}
+      {{- if $app.seed }}
+      annotations:
+        checksum/scripts: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- if $app.hostNetwork }}
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- end }}
+      {{- if $app.media }}
+      nodeSelector:
+        {{- toYaml $.Values.mediaNodeSelector | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "chart.podSecurityContext" $ | nindent 8 }}
+      initContainers:
+        - name: prepare-run
+          image: {{ $image }}
+          command:
+            - /bin/sh
+            - -ec
+            - chmod 0755 /run && chown 1000:1000 /run
+          securityContext:
+            runAsNonRoot: false
+            runAsUser: 0
+            runAsGroup: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+          resources:
+            {{- toYaml $.Values.initResources | nindent 12 }}
+          volumeMounts:
+            - name: run
+              mountPath: /run
+        {{- with $app.seed }}
+        - name: seed
+          image: {{ $image }}
+          command:
+            - python3
+            - /scripts/{{ . }}
+          env:
+            {{- include "chart.env" $ | nindent 12 }}
+          securityContext:
+            readOnlyRootFilesystem: true
+            {{- include "chart.containerSecurityContext" $ | nindent 12 }}
+          resources:
+            {{- toYaml $.Values.initResources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: run
+              mountPath: /run
+            - name: tmp
+              mountPath: /tmp
+        {{- end }}
+      containers:
+        - name: app
+          image: {{ $image }}
+          ports:
+            - name: http
+              containerPort: {{ $app.port }}
+              protocol: TCP
+          env:
+            - name: TZ
+              value: {{ $.Values.timezone | quote }}
+            {{- $prefix := upper $name }}
+            {{- if $app.auth }}
+            - name: {{ $prefix }}__AUTH__METHOD
+              value: Forms
+            - name: {{ $prefix }}__AUTH__REQUIRED
+              value: Enabled
+            {{- include "chart.secretEnv" (dict "name" (printf "%s__AUTH__APIKEY" $prefix) "key" (printf "%s_API_KEY" $prefix) "secret" $.Values.secrets.arr) | nindent 12 }}
+            {{- end }}
+            {{- range $app.secretEnv }}
+            {{- include "chart.secretEnv" (dict "name" . "secret" $.Values.secrets.arr) | nindent 12 }}
+            {{- end }}
+            {{- range $key, $value := $app.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+          startupProbe:
+            {{- include "chart.probe" $app | nindent 12 }}
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            {{- include "chart.probe" $app | nindent 12 }}
+            periodSeconds: 10
+          livenessProbe:
+            {{- include "chart.probe" $app | nindent 12 }}
+            periodSeconds: 20
+            timeoutSeconds: 5
+          securityContext:
+            {{- include "chart.containerSecurityContext" $ | nindent 12 }}
+          resources:
+            {{- toYaml $app.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            {{- if $app.media }}
+            - name: media
+              mountPath: /data
+            {{- end }}
+            - name: run
+              mountPath: /run
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: {{ $name }}-config
+        {{- if $app.media }}
+        - name: media
+          persistentVolumeClaim:
+            claimName: media-data
+        {{- end }}
+        {{- if $app.seed }}
+        - name: scripts
+          configMap:
+            name: {{ include "chart.name" $ }}-scripts
+        {{- end }}
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+---
+{{ include "chart.service" (merge (dict "port" $app.port) $labels) }}
+---
+{{ include "chart.tailscaleIngress" $labels }}
+{{- end }}

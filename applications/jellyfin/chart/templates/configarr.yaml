@@ -1,0 +1,72 @@
+{{- define "chart.configarrPod" -}}
+{{- $root := .root }}
+metadata:
+  labels:
+    {{- include "chart.labels" (dict "root" $root "name" "configarr") | nindent 4 }}
+spec:
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  restartPolicy: Never
+  securityContext:
+    {{- include "chart.podSecurityContext" $root | nindent 4 }}
+  containers:
+    - name: configarr
+      image: {{ include "chart.image" $root.Values.configarr.image }}
+      env:
+        - name: HOME
+          value: /tmp
+        - name: CONFIG_LOCATION
+          value: /config/{{ .config }}
+        - name: STOP_ON_ERROR
+          value: {{ .stopOnError | quote }}
+        {{- include "chart.env" $root | nindent 8 }}
+      securityContext:
+        {{- include "chart.containerSecurityContext" $root | nindent 8 }}
+      resources:
+        {{- toYaml $root.Values.configarr.resources | nindent 8 }}
+      volumeMounts:
+        - name: config
+          mountPath: /config
+          readOnly: true
+        - name: repos
+          mountPath: /app/repos
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: config
+      configMap:
+        name: {{ include "chart.name" $root }}-configarr
+    - name: repos
+      emptyDir: {}
+    - name: tmp
+      emptyDir: {}
+{{- end }}
+{{- $checksum := include (print $.Template.BasePath "/configarr-configmap.yaml") . | sha256sum | trunc 10 }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "chart.name" . }}-configarr-{{ $checksum }}
+  labels:
+    {{- include "chart.labels" (dict "root" . "name" "configarr") | nindent 4 }}
+spec:
+  backoffLimit: 6
+  template:
+    {{- include "chart.configarrPod" (dict "root" . "config" "media.yml" "stopOnError" true) | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "chart.name" . }}-configarr
+  labels:
+    {{- include "chart.labels" (dict "root" . "name" "configarr") | nindent 4 }}
+spec:
+  schedule: {{ .Values.configarr.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 900
+      template:
+        {{- include "chart.configarrPod" (dict "root" . "config" "config.yml" "stopOnError" false) | nindent 8 }}

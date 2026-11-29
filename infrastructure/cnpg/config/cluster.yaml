@@ -1,0 +1,73 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: postgres
+  namespace: cnpg-system
+spec:
+  instances: 3
+
+  postgresql:
+    parameters:
+      shared_buffers: 128MB
+      effective_cache_size: 384MB
+      work_mem: 4MB
+    synchronous:
+      method: any
+      number: 1
+      dataDurability: preferred
+
+  managed:
+    roles:
+      - name: livinvicta
+        ensure: present
+        login: true
+        passwordSecret:
+          name: livinvicta-database
+      - name: a50passos
+        ensure: present
+        login: true
+        passwordSecret:
+          name: a50passos-database
+      - name: bestcarprice
+        ensure: present
+        login: true
+        passwordSecret:
+          name: bestcarprice-database
+
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                  - fraguinha
+                  - a50passos
+                  - livinvicta
+
+  storage:
+    size: 10Gi
+    storageClass: longhorn-local
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+  probes:
+    liveness:
+      isolationCheck:
+        requestTimeout: 3000
+        connectionTimeout: 3000
+
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: garage

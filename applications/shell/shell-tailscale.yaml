@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: shell-tailscale
+  namespace: shell
+  annotations:
+    tailscale.com/hostname: shell
+spec:
+  type: LoadBalancer
+  loadBalancerClass: tailscale
+  allocateLoadBalancerNodePorts: false
+  selector:
+    app: shell-fraguinha
+  ports:
+    - name: tern
+      port: 8376
+      targetPort: 8376
+      protocol: UDP

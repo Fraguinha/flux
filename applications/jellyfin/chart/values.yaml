@@ -1,0 +1,177 @@
+timezone: Europe/Lisbon
+
+tailnet: tail9a2f1c.ts.net
+
+mediaNodeSelector:
+  kubernetes.io/hostname: steammachine
+
+secrets:
+  jellyfin: jellyfin-secrets
+  arr: jellyfin-arr-secrets
+
+persistence:
+  storageClassName: longhorn
+  media:
+    size: 500Gi
+    storageClassName: longhorn-jellyfin-media
+
+jellyfin:
+  image:
+    repository: docker.io/jellyfin/jellyfin
+    tag: "12.4"
+  serverName: jellyfin
+  publicHost: jellyfin.fraguinha.com
+  port: 8096
+  persistence:
+    size: 5Gi
+  resources: {}
+
+seerr:
+  image:
+    repository: ghcr.io/seerr-team/seerr
+    tag: v3.5.2
+  port: 5055
+  servicePort: 80
+  nodeSelector:
+    node.longhorn.io/create-default-disk: "true"
+  persistence:
+    size: 5Gi
+  resources: {}
+
+arr:
+  sonarr:
+    image:
+      repository: lscr.io/linuxserver/sonarr
+      tag: 4.0.20.3014-ls8
+    port: 8989
+    probePath: /ping
+    auth: true
+    apiKey: true
+    media: true
+    qualityProfile: HD-1080p
+    persistence:
+      size: 2Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 256Mi
+      limits:
+        memory: 1Gi
+  radarr:
+    image:
+      repository: lscr.io/linuxserver/radarr
+      tag: 7.0.3.10918-ls330
+    port: 7878
+    probePath: /ping
+    auth: true
+    apiKey: true
+    media: true
+    qualityProfile: Ultra-HD
+    persistence:
+      size: 2Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 256Mi
+      limits:
+        memory: 1Gi
+  prowlarr:
+    image:
+      repository: lscr.io/linuxserver/prowlarr
+      tag: 3.1.0.5799-ls172
+    port: 9696
+    probePath: /ping
+    auth: true
+    apiKey: true
+    persistence:
+      size: 1Gi
+    resources:
+      requests:
+        cpu: 25m
+        memory: 192Mi
+      limits:
+        memory: 512Mi
+  qbittorrent:
+    image:
+      repository: lscr.io/linuxserver/qbittorrent
+      tag: 5.3.1_v2.1.3-ls492
+    port: 8080
+    listenPort: 2228
+    hostNetwork: true
+    media: true
+    seed: qbittorrent.py
+    env:
+      WEBUI_PORT: "8080"
+    persistence:
+      size: 1Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 256Mi
+      limits:
+        memory: 2Gi
+  bazarr:
+    image:
+      repository: lscr.io/linuxserver/bazarr
+      tag: v1.6.2-ls376
+    port: 6767
+    probePath: /api/system/ping
+    apiKey: true
+    media: true
+    secretEnv:
+      - BAZARR_API_KEY
+      - SONARR_API_KEY
+      - RADARR_API_KEY
+    env:
+      DYNACONF_auth__apikey: "@str $(BAZARR_API_KEY)"
+      DYNACONF_auth__type: form
+      DYNACONF_auth__username: admin
+      DYNACONF_general__use_sonarr: "true"
+      DYNACONF_general__use_radarr: "true"
+      DYNACONF_general__enabled_providers: '@json ["gestdown", "yifysubtitles", "subf2m"]'
+      DYNACONF_sonarr__ip: sonarr
+      DYNACONF_sonarr__port: "8989"
+      DYNACONF_sonarr__apikey: "@str $(SONARR_API_KEY)"
+      DYNACONF_radarr__ip: radarr
+      DYNACONF_radarr__port: "7878"
+      DYNACONF_radarr__apikey: "@str $(RADARR_API_KEY)"
+      DYNACONF_subf2m__user_agent: "@str Bazarr (https://github.com/morpheus65535/bazarr)"
+    persistence:
+      size: 1Gi
+    resources:
+      requests:
+        cpu: 25m
+        memory: 192Mi
+      limits:
+        memory: 1Gi
+
+initResources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+
+configarr:
+  image:
+    repository: ghcr.io/raydak-labs/configarr
+    tag: 1.41.1
+  schedule: "*/30 * * * *"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+
+jobs:
+  image:
+    repository: alpine/k8s
+    tag: 1.37.1
+  reconcileSchedule: "*/5 * * * *"
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi

@@ -1,0 +1,71 @@
+{{- $labels := dict "root" . "name" "seerr" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seerr
+  labels:
+    {{- include "chart.labels" $labels | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "chart.labels" $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "chart.labels" $labels | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector:
+        {{- toYaml .Values.seerr.nodeSelector | nindent 8 }}
+      securityContext:
+        {{- include "chart.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: seerr
+          image: {{ include "chart.image" .Values.seerr.image }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.seerr.port }}
+              protocol: TCP
+          env:
+            - name: TZ
+              value: {{ .Values.timezone | quote }}
+            {{- include "chart.secretEnv" (dict "name" "API_KEY" "key" "SEERR_API_KEY" "secret" .Values.secrets.jellyfin) | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: /api/v1/settings/public
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /api/v1/settings/public
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /api/v1/settings/public
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 3
+          securityContext:
+            {{- include "chart.containerSecurityContext" . | nindent 12 }}
+          {{- with .Values.seerr.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: seerr-config
+---
+{{ include "chart.service" (merge (dict "port" .Values.seerr.servicePort) $labels) }}
+---
+{{ include "chart.tailscaleIngress" $labels }}
