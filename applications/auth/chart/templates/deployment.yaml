@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "auth.name" . }}
+  labels:
+    {{- include "auth.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "auth.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+      labels:
+        {{- include "auth.labels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: auth
+          image: {{ .Values.image }}
+          command: ["node", "/app/server.js"]
+          env:
+            - name: PORT
+              value: "3000"
+            - name: ALLOWED_DOMAIN
+              value: {{ .Values.allowedDomain | quote }}
+            - name: AUTH_HOST
+              value: {{ .Values.authHost | quote }}
+            - name: USERS_CONFIG
+              value: {{ .Values.users | toJson | quote }}
+            - name: APPS_CONFIG
+              value: {{ .Values.apps | toJson | quote }}
+            - name: AUTH_USERS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: AUTH_USERS
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: app
+              mountPath: /app
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+      volumes:
+        - name: app
+          configMap:
+            name: {{ include "auth.name" . }}

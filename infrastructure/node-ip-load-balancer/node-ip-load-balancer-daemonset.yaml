@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-ip-load-balancer-reporter
+  namespace: node-ip-load-balancer
+spec:
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: node-ip-load-balancer
+      app.kubernetes.io/component: reporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: node-ip-load-balancer
+        app.kubernetes.io/component: reporter
+    spec:
+      serviceAccountName: node-ip-load-balancer
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: "true"
+      tolerations:
+        - key: CriticalAddonsOnly
+          operator: Exists
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+      containers:
+        - name: reporter
+          image: alpine/k8s:1.37.1
+          command:
+            - python3
+            - /scripts/reporter.py
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: INTERVAL
+              value: "60"
+            - name: LOAD_BALANCER_CLASS
+              value: fraguinha.com/node-external-ip
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: node-ip-load-balancer-scripts

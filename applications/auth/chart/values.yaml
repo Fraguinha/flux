@@ -1,0 +1,37 @@
+image: node:22-alpine
+
+replicas: 1
+
+allowedDomain: fraguinha.com
+authHost: auth.fraguinha.com
+
+secretName: auth-secrets
+
+users:
+  fraguinha:
+    authKey: fraguinha
+    displayName: João
+  carolina:
+    authKey: carolina
+    displayName: Carolina
+
+apps:
+  - name: Assistant
+    url: https://assistant.fraguinha.com
+  - name: Shell
+    url: https://shell.fraguinha.com
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+ingress:
+  className: traefik
+  clusterIssuer: letsencrypt
+  host: auth.fraguinha.com
+  tls:
+    secretName: auth-tls

@@ -1,0 +1,68 @@
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: longhorn-off-dedicated-nodes
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: IfNeeded
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+    mutateExisting:
+      enabled: false
+  autogen:
+    podControllers:
+      controllers: []
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: longhorn-system
+    objectSelector:
+      matchExpressions:
+        - key: app
+          operator: In
+          values:
+            - csi-attacher
+            - csi-provisioner
+            - csi-resizer
+            - csi-snapshotter
+            - longhorn-driver-deployer
+            - longhorn-global-manager
+            - longhorn-ui
+    resourceRules:
+      - apiGroups:
+          - ""
+        apiVersions:
+          - v1
+        operations:
+          - CREATE
+        resources:
+          - pods
+  matchConditions:
+    - name: missing-node-affinity
+      expression: "!has(object.spec.affinity) || !has(object.spec.affinity.nodeAffinity)"
+  variables:
+    - name: nodeAffinity
+      expression: |
+        {
+          "requiredDuringSchedulingIgnoredDuringExecution": dyn({
+            "nodeSelectorTerms": [
+              {"matchExpressions": [{"key": "fraguinha.com/dedicated", "operator": "DoesNotExist"}]}
+            ]
+          })
+        }
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: |
+          [
+            JSONPatch{
+              op: "add",
+              path: has(object.spec.affinity) ? "/spec/affinity/nodeAffinity" : "/spec/affinity",
+              value: has(object.spec.affinity) ?
+                dyn(variables.nodeAffinity) :
+                dyn({"nodeAffinity": variables.nodeAffinity})
+            }
+          ]

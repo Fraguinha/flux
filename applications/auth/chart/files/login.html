@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Auth">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#222222" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <title>Sign in</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Jura:400,700">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: Jura, sans-serif; -webkit-tap-highlight-color: transparent; }
+    html { color-scheme: light dark; }
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px);
+      font-size: 1rem;
+      background: #222;
+      color: #fff;
+    }
+    ::selection { background: #b6262c; color: #fff; }
+    .profile { width: 100%; max-width: 19rem; text-align: center; }
+    .title { margin: 0 auto 0.6em; font-size: 2rem; font-weight: 700; text-transform: uppercase; color: #b6262c; letter-spacing: 0.04em; }
+    .subtitle { margin-bottom: 1.5rem; font-size: 0.9rem; opacity: 0.85; }
+    .error { display: none; margin-bottom: 1rem; font-size: 0.9rem; font-weight: 700; color: #d63940; }
+    input {
+      width: 100%;
+      min-height: 48px;
+      margin-bottom: 1rem;
+      padding: 0 0.875rem;
+      border: 1px solid #666;
+      border-radius: 0.2em;
+      font-size: 1rem;
+      color: #fff;
+      background: rgb(82, 82, 82);
+      outline: none;
+      text-align: center;
+    }
+    input:focus { border-color: #b6262c; }
+    button {
+      width: 100%;
+      min-height: 48px;
+      border: 1px solid #666;
+      border-radius: 0.2em;
+      font-size: 1rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #fff;
+      background: rgb(82, 82, 82);
+      cursor: pointer;
+      transition: background 0.35s, border-color 0.35s;
+    }
+    button:hover, button:focus-visible { background: #b6262c; border-color: #b6262c; outline: none; }
+    button:active { transform: scale(0.99); }
+    @media (prefers-color-scheme: light) {
+      body { background: #fff; color: #000; }
+      .error { color: #b6262c; }
+      input { border-color: #ccc; color: #000; background: rgb(229, 229, 229); }
+      input:focus { border-color: #b6262c; }
+      button { border-color: #ccc; color: #000; background: rgb(229, 229, 229); }
+      button:hover, button:focus-visible { color: #fff; background: #b6262c; border-color: #b6262c; }
+    }
+  </style>
+</head>
+<body>
+  <main class="profile">
+    <h1 class="title" id="app-title">Sign In</h1>
+    <p class="subtitle" id="app-subtitle">Sign in to continue</p>
+    <p class="error" id="error-msg" role="alert">Invalid username or password</p>
+    <form method="POST" action="">
+      <input id="username" type="text" name="username" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" autofocus required>
+      <input id="password" type="password" name="password" placeholder="Password" aria-label="Password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" required>
+      <button type="submit">Sign in</button>
+    </form>
+  </main>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const errEl = document.getElementById('error-msg');
+    if (params.has('locked')) {
+      errEl.textContent = 'Too many failed attempts. Try again in 15 minutes.';
+      errEl.style.display = 'block';
+    } else if (params.has('error')) {
+      errEl.style.display = 'block';
+    }
+    const rd = params.get('rd') || '';
+    try {
+      if (rd) {
+        const host = new URL(rd).hostname.split('.')[0];
+        if (host && host !== 'auth') {
+          document.getElementById('app-title').textContent = host;
+          document.title = host;
+        }
+      }
+    } catch (e) {}
+  </script>
+</body>
+</html>

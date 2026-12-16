@@ -1,0 +1,89 @@
+image:
+  repository: ollama/ollama
+  tag: 0.40.22
+  pullPolicy: IfNotPresent
+
+defaultModel: qwen4-35b-a3b-uncensored
+
+models:
+  - alias: qwen4-35b-a3b-uncensored
+    files:
+      - name: Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
+        url: https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF/resolve/cd4a6a66a2fa23be677e1fca1a415361aa894ecb/unsloth/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf
+        sha256: 4870d37aadc34474bbe00b3013c33a3b43cb5cfb61201227da5ba8a64060a0df
+      - name: Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf
+        url: https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF/resolve/cd4a6a66a2fa23be677e1fca1a415361aa894ecb/unsloth/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf
+        sha256: 419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4
+      - name: mmproj-BF16.gguf
+        url: https://huggingface.co/huihui-ai/Huihui-Qwen4-35B-A3B-abliterated-GGUF/resolve/cd4a6a66a2fa23be677e1fca1a415361aa894ecb/unsloth/mmproj-BF16.gguf
+        sha256: db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e
+    instance: qwen-35b
+    renderer: qwen4
+    parser: qwen4
+    parameters:
+      num_ctx: 57344
+      use_mmap: true
+      temperature: 1
+      top_k: 20
+      top_p: 0.95
+  - alias: embeddinggemma-2
+    files:
+      - name: embeddinggemma-2-740m-q8_0.gguf
+        url: https://registry.ollama.ai/v2/library/embeddinggemma-2/blobs/sha256:111e84992a0406bacb70d11dddd8874001c783cc56b82c462ec82a2f5b8d08b1
+        sha256: 111e84992a0406bacb70d11dddd8874001c783cc56b82c462ec82a2f5b8d08b1
+      - name: mmproj-embeddinggemma-2-740m-q8_0.gguf
+        url: https://registry.ollama.ai/v2/library/embeddinggemma-2/blobs/sha256:74bf65c860d292a1eebafd7ca85b44532a2528f03017f9204fe1695916d2c66f
+        sha256: 74bf65c860d292a1eebafd7ca85b44532a2528f03017f9204fe1695916d2c66f
+    instance: qwen-35b
+    parameters:
+      num_gpu: 0
+
+python:
+  image: python:3.15.2-alpine3.24
+
+server:
+  numParallel: 1
+  maxLoadedModels: 2
+  keepAlive: "-1"
+  flashAttention: true
+  kvCacheType: q4_0
+  draftCacheType: q4_0
+  kvOffload: true
+  mmprojOffload: false
+  fitTargetMiB: 0
+  promptCacheMiB: 768
+  contextCheckpoints: 3
+  specType: "ngram-simple"
+  draftNMax: 7
+  draftPMin: 0.2
+  draftNUbatch: 64
+  backendSampling: true
+
+runtimeClassName: nvidia
+
+nodeSelector: {}
+
+tolerations: []
+
+storage:
+  hostPath: /var/lib/llm/ollama
+
+instances:
+  - name: qwen-35b
+    port: 11436
+    resources:
+      requests:
+        cpu: "4"
+        memory: 11Gi
+      limits:
+        cpu: "8"
+        memory: 14336Mi
+
+router:
+  port: 11434
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      memory: 128Mi

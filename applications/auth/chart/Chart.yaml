@@ -1,0 +1,6 @@
+apiVersion: v2
+name: auth
+description: Shared SSO authentication service for fraguinha.com applications
+type: application
+version: 0.1.1
+appVersion: "1.0.0"

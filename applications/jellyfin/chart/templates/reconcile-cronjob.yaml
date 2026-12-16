@@ -1,0 +1,45 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "chart.name" . }}-reconcile
+  labels:
+    {{- include "chart.labels" (dict "root" . "name" "reconcile") | nindent 4 }}
+spec:
+  schedule: {{ .Values.jobs.reconcileSchedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 240
+      template:
+        metadata:
+          labels:
+            {{- include "chart.labels" (dict "root" . "name" "reconcile") | nindent 12 }}
+        spec:
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          restartPolicy: Never
+          securityContext:
+            {{- include "chart.podSecurityContext" . | nindent 12 }}
+          containers:
+            - name: reconcile
+              image: {{ include "chart.image" .Values.jobs.image }}
+              command:
+                - python3
+                - /scripts/reconcile.py
+              env:
+                {{- include "chart.env" . | nindent 16 }}
+              securityContext:
+                {{- include "chart.containerSecurityContext" . | nindent 16 }}
+              resources:
+                {{- toYaml .Values.jobs.resources | nindent 16 }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: {{ include "chart.name" . }}-scripts

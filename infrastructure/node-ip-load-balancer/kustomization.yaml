@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - node-ip-load-balancer-rbac.yaml
+  - node-ip-load-balancer-daemonset.yaml
+  - node-ip-load-balancer-deployment.yaml
+configMapGenerator:
+  - name: node-ip-load-balancer-scripts
+    namespace: node-ip-load-balancer
+    files:
+      - scripts/reporter.py
+      - scripts/controller.py

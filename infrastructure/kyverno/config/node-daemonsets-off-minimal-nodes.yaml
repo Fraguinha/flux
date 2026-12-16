@@ -1,0 +1,59 @@
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: node-daemonsets-off-minimal-nodes
+spec:
+  failurePolicy: Ignore
+  reinvocationPolicy: IfNeeded
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: false
+    mutateExisting:
+      enabled: false
+  autogen:
+    podControllers:
+      controllers: []
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - apps
+        apiVersions:
+          - v1
+        operations:
+          - CREATE
+          - UPDATE
+        resources:
+          - daemonsets
+  matchConditions:
+    - name: node-daemonset
+      expression: |
+        (object.metadata.namespace == "kured" && object.metadata.name == "kured") ||
+        (object.metadata.namespace == "longhorn-system" &&
+          (object.metadata.name in ["longhorn-csi-plugin", "longhorn-manager"] || object.metadata.name.startsWith("engine-image-")))
+    - name: missing-node-affinity
+      expression: "!has(object.spec.template.spec.affinity) || !has(object.spec.template.spec.affinity.nodeAffinity)"
+  variables:
+    - name: nodeAffinity
+      expression: |
+        {
+          "requiredDuringSchedulingIgnoredDuringExecution": dyn({
+            "nodeSelectorTerms": [
+              {"matchExpressions": [{"key": "fraguinha.com/minimal", "operator": "DoesNotExist"}]}
+            ]
+          })
+        }
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: |
+          [
+            JSONPatch{
+              op: "add",
+              path: has(object.spec.template.spec.affinity) ? "/spec/template/spec/affinity/nodeAffinity" : "/spec/template/spec/affinity",
+              value: has(object.spec.template.spec.affinity) ?
+                dyn(variables.nodeAffinity) :
+                dyn({"nodeAffinity": variables.nodeAffinity})
+            }
+          ]
